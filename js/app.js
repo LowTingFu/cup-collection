@@ -30,6 +30,10 @@ const statReal = document.getElementById("stat-real");
 const filterBtns = Array.from(document.querySelectorAll(".filter-btn"));
 const indexFilterBtns = Array.from(document.querySelectorAll(".index-filter-btn"));
 const shuffleBtn = document.getElementById("shuffle-btn");
+const fieldHint = document.getElementById("field-hint");
+const fieldEmpty = document.getElementById("field-empty");
+const fieldEmptyTitle = document.getElementById("field-empty-title");
+const fieldEmptyReset = document.getElementById("field-empty-reset");
 const stickers = Array.from(document.querySelectorAll(".sticker"));
 
 let allCups = [];
@@ -305,9 +309,61 @@ storyPanel.addEventListener("pointerout", (e) => {
 // =========================================================
 // COLLECTION INDEX GRID (SCROLL SECTION)
 // =========================================================
+function updateFieldStateUI(filterCategory) {
+  const visible = allCups.filter((c) => filterCategory === "All" || c.category === filterCategory);
+  if (visible.length === 0) {
+    fieldEmptyTitle.textContent =
+      filterCategory === "All"
+        ? "No vessels in the collection yet"
+        : `No ${filterCategory} vessels yet`;
+    fieldEmpty.hidden = false;
+    if (fieldHint) fieldHint.style.visibility = "hidden";
+  } else {
+    fieldEmpty.hidden = true;
+    if (fieldHint) {
+      fieldHint.style.visibility = "visible";
+      const span = fieldHint.querySelector("span");
+      if (span) {
+        span.textContent =
+          visible.length === 1
+            ? "CLICK THE SHATTERED VESSEL TO MEND"
+            : "CLICK ANY SHATTERED VESSEL TO MEND";
+      }
+    }
+  }
+}
+
+function updateFilterEmptiness() {
+  const counts = { All: allCups.length, Ceramics: 0, Glass: 0, Travel: 0 };
+  allCups.forEach((c) => {
+    if (counts[c.category] !== undefined) counts[c.category]++;
+  });
+  [...filterBtns, ...indexFilterBtns].forEach((btn) => {
+    const cat = btn.dataset.filter;
+    btn.classList.toggle("is-empty", cat !== "All" && (counts[cat] || 0) === 0);
+  });
+}
+
 function renderIndexGrid(filterCategory = "All") {
   cupGrid.innerHTML = "";
   const list = allCups.filter((c) => filterCategory === "All" || c.category === filterCategory);
+  const hasPlaceholders = allCups.some((c) => c.placeholder);
+
+  cupGrid.classList.toggle("cup-grid--single", list.length === 1);
+  cupGrid.classList.toggle("cup-grid--pair", list.length === 2);
+
+  if (list.length === 0) {
+    const empty = document.createElement("div");
+    empty.className = "index-empty reveal is-inview";
+    empty.innerHTML = `
+      <p class="index-empty__title">No ${escapeHtml(filterCategory)} vessels yet</p>
+      <p class="index-empty__sub">New pieces added to <code>data/cups.json</code> under "${escapeHtml(filterCategory)}" will appear here automatically.</p>
+      <button class="field-empty__btn" type="button">SHOW ALL VESSELS</button>
+    `;
+    empty.querySelector("button").addEventListener("click", () => applyFilter("All"));
+    cupGrid.appendChild(empty);
+    return;
+  }
 
   list.forEach((cup, i) => {
     const card = document.createElement("button");
@@ -316,21 +372,53 @@ function renderIndexGrid(filterCategory = "All") {
     card.style.transitionDelay = `${Math.min(i * 55, 280)}ms`;
     card.dataset.cupId = cup.id;
 
-    card.innerHTML = `
-      <div class="cup-card__top">
-        <span class="cup-card__num">No. ${escapeHtml(cup.number)}</span>
-        ${cup.placeholder ? '<span class="placeholder-pill">PLACEHOLDER</span>' : '<span class="placeholder-pill" style="border-color: rgba(255,226,138,0.6); color:#ffe28a;">REAL PIECE</span>'}
-      </div>
-      <div class="cup-card__media">
-        <img src="${escapeHtml(cup.image)}" alt="${escapeHtml(cup.name)}" loading="lazy" />
-      </div>
-      <h3 class="cup-card__title">${escapeHtml(cup.name)}</h3>
-      ${cup.originalName ? `<p class="cup-card__orig">${escapeHtml(cup.originalName)}</p>` : ""}
-      <div class="cup-card__meta">
-        <span>${escapeHtml(cup.category)} · ${escapeHtml(cup.maker)}</span>
-        <span class="cup-card__cta">MEND →</span>
-      </div>
-    `;
+    const badgeHtml = cup.placeholder
+      ? '<span class="placeholder-pill">PLACEHOLDER</span>'
+      : hasPlaceholders
+      ? '<span class="placeholder-pill" style="border-color: rgba(255,226,138,0.6); color:#ffe28a;">REAL PIECE</span>'
+      : `<span class="placeholder-pill">${escapeHtml(cup.category)}</span>`;
+
+    const excerpt =
+      list.length === 1 && cup.writeup && cup.writeup.length
+        ? `<p class="cup-card__excerpt">${escapeHtml(cup.writeup[cup.writeup.length - 1])}</p>`
+        : "";
+
+    if (list.length === 1) {
+      card.innerHTML = `
+        <div class="cup-card__media">
+          <img src="${escapeHtml(cup.image)}" alt="${escapeHtml(cup.name)}" loading="lazy" />
+        </div>
+        <div class="cup-card__body">
+          <div class="cup-card__top">
+            <span class="cup-card__num">No. ${escapeHtml(cup.number)}</span>
+            ${badgeHtml}
+          </div>
+          <h3 class="cup-card__title">${escapeHtml(cup.name)}</h3>
+          ${cup.originalName ? `<p class="cup-card__orig">${escapeHtml(cup.originalName)}</p>` : ""}
+          ${excerpt}
+          <div class="cup-card__meta">
+            <span>${escapeHtml(cup.maker)}${cup.priceNote ? " · " + escapeHtml(cup.priceNote) : ""}</span>
+            <span class="cup-card__cta">MEND IN FIELD →</span>
+          </div>
+        </div>
+      `;
+    } else {
+      card.innerHTML = `
+        <div class="cup-card__top">
+          <span class="cup-card__num">No. ${escapeHtml(cup.number)}</span>
+          ${badgeHtml}
+        </div>
+        <div class="cup-card__media">
+          <img src="${escapeHtml(cup.image)}" alt="${escapeHtml(cup.name)}" loading="lazy" />
+        </div>
+        <h3 class="cup-card__title">${escapeHtml(cup.name)}</h3>
+        ${cup.originalName ? `<p class="cup-card__orig">${escapeHtml(cup.originalName)}</p>` : ""}
+        <div class="cup-card__meta">
+          <span>${escapeHtml(cup.category)} · ${escapeHtml(cup.maker)}</span>
+          <span class="cup-card__cta">MEND →</span>
+        </div>
+      `;
+    }
 
     // Hover 3D tilt + spotlight
     card.addEventListener("pointermove", (e) => {
@@ -419,6 +507,8 @@ const engine = new KintsugiEngine(canvas, {
   },
   onFilterReset(cat) {
     syncFilterUI(cat);
+    updateFieldStateUI(cat);
+    renderIndexGrid(cat);
   }
 });
 
@@ -430,23 +520,24 @@ function syncFilterUI(cat) {
   indexFilterBtns.forEach((b) => b.classList.toggle("is-active", b.dataset.filter === cat));
 }
 
+function applyFilter(cat) {
+  syncFilterUI(cat);
+  engine.setFilter(cat);
+  updateFieldStateUI(cat);
+  renderIndexGrid(cat);
+}
+
 filterBtns.forEach((btn) => {
-  btn.addEventListener("click", () => {
-    const cat = btn.dataset.filter;
-    syncFilterUI(cat);
-    engine.setFilter(cat);
-    renderIndexGrid(cat);
-  });
+  btn.addEventListener("click", () => applyFilter(btn.dataset.filter));
 });
 
 indexFilterBtns.forEach((btn) => {
-  btn.addEventListener("click", () => {
-    const cat = btn.dataset.filter;
-    syncFilterUI(cat);
-    engine.setFilter(cat);
-    renderIndexGrid(cat);
-  });
+  btn.addEventListener("click", () => applyFilter(btn.dataset.filter));
 });
+
+if (fieldEmptyReset) {
+  fieldEmptyReset.addEventListener("click", () => applyFilter("All"));
+}
 
 shuffleBtn.addEventListener("click", () => {
   engine.shuffle();
@@ -471,9 +562,15 @@ async function init() {
 
   const realCount = allCups.filter((c) => !c.placeholder).length;
   const placeholderCount = allCups.length - realCount;
-  statTotal.textContent = `${allCups.length} VESSELS`;
-  statReal.textContent = `${realCount} REAL · ${placeholderCount} PLACEHOLDER${placeholderCount === 1 ? "" : "S"}`;
+  const categoriesCount = new Set(allCups.map((c) => c.category)).size;
+  statTotal.textContent = `${allCups.length} ${allCups.length === 1 ? "VESSEL" : "VESSELS"}`;
+  statReal.textContent =
+    placeholderCount > 0
+      ? `${realCount} REAL · ${placeholderCount} PLACEHOLDER${placeholderCount === 1 ? "" : "S"}`
+      : `${categoriesCount} ${categoriesCount === 1 ? "CATEGORY" : "CATEGORIES"}`;
 
+  updateFilterEmptiness();
+  updateFieldStateUI("All");
   renderIndexGrid("All");
   await engine.loadCups(allCups);
 }

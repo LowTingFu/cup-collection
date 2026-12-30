@@ -79,6 +79,14 @@
       </a>
     </header>
 
+    <!-- Tasteful Empty State (when a category has no cups yet) -->
+    <div id="field-empty" class="field-empty" hidden aria-live="polite">
+      <span class="field-empty__star" aria-hidden="true">✦</span>
+      <p id="field-empty-title" class="field-empty__title">No vessels here yet</p>
+      <p class="field-empty__sub">Add pieces in this category via <code>data/cups.json</code> as the collection grows.</p>
+      <button id="field-empty-reset" class="field-empty__btn" type="button">SHOW ALL VESSELS</button>
+    </div>
+
     <!-- Hover Tooltip for Resting Shards -->
     <div id="hover-label" class="hover-label" aria-hidden="true">
       <span class="hover-label__num"></span>

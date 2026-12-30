@@ -280,6 +280,7 @@ export class KintsugiEngine {
       y: 0.5,
       depth: 0.85 + (index % 3) * 0.14,
       baseSize: 165,
+      shatterBoost: 1,
       size: 165,
       targetSize: 165,
       opacity: 1,
@@ -300,18 +301,75 @@ export class KintsugiEngine {
     if (!this.cups.length) return;
     const isMobile = this._isMobile();
     const visibleCups = this.cups.filter((c) => this.filter === "All" || c.data.category === this.filter);
+    const count = visibleCups.length;
 
-    // Define balanced organic constellation slots inside safe viewport margins
+    // Mark non-matching cups invisible
+    this.cups.forEach((cup) => {
+      const matches = this.filter === "All" || cup.data.category === this.filter;
+      if (!matches) {
+        cup.visible = false;
+      }
+    });
+
+    if (count === 0) return;
+
+    // Intentional centerpiece layout when only 1 vessel is visible
+    if (count === 1) {
+      const cup = visibleCups[0];
+      cup.homeX = isMobile ? 0.5 : 0.52;
+      cup.homeY = isMobile ? 0.50 : 0.50;
+      cup.baseSize = isMobile
+        ? clamp(this.width * 0.52, 175, 240)
+        : clamp(Math.min(this.width * 0.25, this.height * 0.44), 240, 360);
+      cup.shatterBoost = 1.38;
+      cup.visible = true;
+      if (snap) {
+        cup.x = cup.homeX;
+        cup.y = cup.homeY;
+        cup.size = cup.baseSize;
+        cup.opacity = 1;
+      }
+      return;
+    }
+
+    // Balanced pair layout when 2 vessels are visible
+    if (count === 2) {
+      const pairPositions = isMobile
+        ? [{ x: 0.5, y: 0.36 }, { x: 0.5, y: 0.67 }]
+        : [{ x: 0.37, y: 0.50 }, { x: 0.67, y: 0.50 }];
+      const order = shuffleSeed !== null && (shuffleSeed & 1) ? [1, 0] : [0, 1];
+      const pairSize = isMobile
+        ? clamp(this.width * 0.38, 130, 170)
+        : clamp(Math.min(this.width * 0.17, this.height * 0.30), 175, 240);
+
+      visibleCups.forEach((cup, idx) => {
+        const pos = pairPositions[order[idx]];
+        cup.homeX = pos.x;
+        cup.homeY = pos.y;
+        cup.baseSize = pairSize;
+        cup.shatterBoost = 1.16;
+        cup.visible = true;
+        if (snap) {
+          cup.x = cup.homeX;
+          cup.y = cup.homeY;
+          cup.size = cup.baseSize;
+          cup.opacity = 1;
+        }
+      });
+      return;
+    }
+
+    // Full multi-cup constellation (3+ vessels)
     const leftPad = isMobile ? 0.16 : 0.17;
     const rightPad = isMobile ? 0.84 : 0.88;
     const topPad = isMobile ? 0.25 : 0.21;
     const bottomPad = isMobile ? 0.78 : 0.80;
 
-    const count = visibleCups.length;
-    const cols = isMobile ? Math.min(3, Math.max(2, Math.ceil(Math.sqrt(count)))) : Math.min(4, Math.max(2, Math.ceil(Math.sqrt(count * 1.35))));
+    const cols = isMobile
+      ? Math.min(3, Math.max(2, Math.ceil(Math.sqrt(count))))
+      : Math.min(4, Math.max(2, Math.ceil(Math.sqrt(count * 1.35))));
     const rows = Math.ceil(count / cols);
 
-    // Deterministic or shuffled slot assignment
     const order = visibleCups.map((_, i) => i);
     if (shuffleSeed !== null) {
       const rand = mulberry32(shuffleSeed);
@@ -327,7 +385,6 @@ export class KintsugiEngine {
 
     const randPos = mulberry32(shuffleSeed !== null ? shuffleSeed + 17 : 90421);
 
-    // Assign visible cups
     visibleCups.forEach((cup, idx) => {
       const slot = order[idx];
       const r = Math.floor(slot / cols);
@@ -338,11 +395,9 @@ export class KintsugiEngine {
       const u = cols === 1 ? 0.5 : (c + rowOffset + 0.5) / cols;
       const v = rows === 1 ? 0.5 : (r + 0.5) / rows;
 
-      // Subtle organic jitter so it feels like a floating constellation, never a stiff grid
       const jx = (randPos() - 0.5) * (isMobile ? 0.05 : 0.065);
       const jy = (randPos() - 0.5) * (isMobile ? 0.045 : 0.065);
 
-      // Put cup No. 01 (real mug) in a prominent center-ish spot on initial load
       if (shuffleSeed === null && cup.data.id === "platinum-flower-mug" && this.filter === "All") {
         cup.homeX = isMobile ? 0.5 : 0.49;
         cup.homeY = isMobile ? 0.48 : 0.49;
@@ -353,20 +408,13 @@ export class KintsugiEngine {
         cup.baseSize = baseCupSize * (0.88 + (idx % 3) * 0.08);
       }
 
+      cup.shatterBoost = 1;
       cup.visible = true;
       if (snap) {
         cup.x = cup.homeX;
         cup.y = cup.homeY;
         cup.size = cup.baseSize;
         cup.opacity = 1;
-      }
-    });
-
-    // Move non-matching cups gently off-stage
-    this.cups.forEach((cup) => {
-      const matches = this.filter === "All" || cup.data.category === this.filter;
-      if (!matches) {
-        cup.visible = false;
       }
     });
   }
@@ -383,12 +431,34 @@ export class KintsugiEngine {
     if (this.activeCup) {
       this.closeActiveCup();
     }
-    const seed = Math.floor(performance.now() * 1000) ^ (Math.random() * 1e9);
+    const visibleCups = this.cups.filter((c) => c.visible);
+    if (!visibleCups.length) return;
+
+    const seed = (Math.floor(performance.now() * 1000) ^ Math.floor(Math.random() * 1e9)) >>> 0;
+
+    if (visibleCups.length === 1) {
+      // Gently re-scatter the single vessel's shards into a fresh floating arrangement
+      const cup = visibleCups[0];
+      const rand = mulberry32(seed);
+      for (const sh of cup.shards) {
+        const dx = sh.anchorX;
+        const dy = sh.anchorY;
+        const dist = Math.hypot(dx, dy) || 0.05;
+        const radialScale = 0.14 + rand() * 0.22;
+        const tangent = (rand() - 0.5) * 0.16;
+        sh.shatterX = (dx / dist) * radialScale + (-dy / dist) * tangent;
+        sh.shatterY = (dy / dist) * radialScale + (dx / dist) * tangent;
+        sh.shatterRot = (rand() - 0.5) * 1.05;
+      }
+      if (!this.reducedMotion) {
+        this._emitSparks(cup.x * this.width, cup.y * this.height, 14, 2.2);
+      }
+      return;
+    }
+
     this._layoutConstellation(false, seed);
-    // Emit a subtle celebratory gold spark across the field
     if (!this.reducedMotion) {
-      for (const cup of this.cups) {
-        if (!cup.visible) continue;
+      for (const cup of visibleCups) {
         this._emitSparks(cup.x * this.width, cup.y * this.height, 4, 1.8);
       }
     }
@@ -994,7 +1064,7 @@ export class KintsugiEngine {
     }
 
     // Draw individual Voronoi shards with pseudo-3D drift, hover contraction & cursor pull
-    const shatterFactor = (1 - cup.assemble) * (1 - cup.hoverAmount * 0.24);
+    const shatterFactor = (1 - cup.assemble) * (1 - cup.hoverAmount * 0.24) * (cup.shatterBoost || 1);
     for (const sh of cup.shards) {
       const driftX = Math.sin(this.time * sh.driftSpeed + sh.driftPhase) * sh.driftAmpX * shatterFactor * motion;
       const driftY = Math.cos(this.time * sh.driftSpeed * 0.85 + sh.driftPhase) * sh.driftAmpY * shatterFactor * motion;

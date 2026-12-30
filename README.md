@@ -27,12 +27,12 @@ Everything is driven by a single file: `data/cups.json`.
 
 ### Step 2: Add an Entry to `data/cups.json`
 
-Open `data/cups.json` and add (or replace one of the placeholder entries) with an object like this:
+Open `data/cups.json` and append a new object to the JSON array (the shard constellation, category filters, and archive grid automatically scale as you add vessels):
 
 ```json
 {
   "id": "my-new-cup",
-  "number": "10",
+  "number": "02",
   "name": "Kyoto Rain Teacup",
   "originalName": "",
   "maker": "Potter Name",
