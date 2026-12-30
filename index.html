@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KINTSUGI — A Cup Collection</title>
+  <meta name="description" content="Handmade objects. Stories of breaking, repair, and the vessels worth keeping." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;0,600;1,400&family=Inter:wght@300;400;500&family=Noto+Serif+JP:wght@300;400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <!-- Custom Gold Ring Cursor (desktop fine pointers only) -->
+  <div id="gold-cursor" class="gold-cursor" aria-hidden="true">
+    <span class="gold-cursor__ring gold-cursor__ring--outer"></span>
+    <span class="gold-cursor__ring gold-cursor__ring--mid"></span>
+    <span class="gold-cursor__dot"></span>
+  </div>
+
+  <!-- HERO: INTERACTIVE KINTSUGI SHARD FIELD -->
+  <section id="field-section" class="field-section" aria-label="Interactive Kintsugi Cup Field">
+    <!-- Full-bleed 60fps Voronoi Shard & Kintsugi Canvas -->
+    <canvas id="kintsugi-canvas" class="kintsugi-canvas"></canvas>
+
+    <!-- SVG Leader Lines for Gold Write-up Markers -->
+    <svg id="marker-svg" class="marker-svg" aria-hidden="true"></svg>
+
+    <!-- Scattered Rotated Category Stickers (matching mockup) -->
+    <div id="category-stickers" class="category-stickers" aria-hidden="true">
+      <div class="sticker sticker--1" data-depth="0.4">
+        <span>Ceramics</span>
+        <span class="sticker__dot">·</span>
+        <span>Clay</span>
+      </div>
+      <div class="sticker sticker--2" data-depth="0.65">
+        <span>Glass</span>
+        <span class="sticker__dot">·</span>
+        <span>Light</span>
+      </div>
+      <div class="sticker sticker--3" data-depth="0.5">
+        <span>Travel</span>
+        <span class="sticker__dot">·</span>
+        <span>Keepsakes</span>
+      </div>
+    </div>
+
+    <!-- Oversized Vertical Serif Wordmark (Desktop Left Rail / Mobile Top) -->
+    <div class="wordmark" aria-label="KINTSUGI">KINTSUGI</div>
+
+    <!-- Top Navigation & Filter Controls -->
+    <header class="top-bar">
+      <nav class="top-nav" aria-label="Primary">
+        <a href="#field-section" class="top-nav__link is-active">COLLECTION <span class="gold-dot"></span></a>
+        <a href="#index-section" class="top-nav__link">INDEX</a>
+        <a href="#about-section" class="top-nav__link">ABOUT</a>
+      </nav>
+
+      <div class="filter-bar" role="toolbar" aria-label="Filter collection">
+        <button class="filter-btn is-active" data-filter="All" type="button">ALL</button>
+        <button class="filter-btn" data-filter="Ceramics" type="button">CERAMICS</button>
+        <button class="filter-btn" data-filter="Glass" type="button">GLASS</button>
+        <button class="filter-btn" data-filter="Travel" type="button">TRAVEL</button>
+        <button id="shuffle-btn" class="shuffle-btn" type="button" title="Shuffle shard constellation">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="16 3 21 3 21 8"></polyline>
+            <line x1="4" y1="20" x2="21" y2="3"></line>
+            <polyline points="21 16 21 21 16 21"></polyline>
+            <line x1="15" y1="15" x2="21" y2="21"></line>
+            <line x1="4" y1="4" x2="9" y2="9"></line>
+          </svg>
+          <span>SHUFFLE</span>
+        </button>
+      </div>
+
+      <a href="#index-section" class="explore-link">
+        <span>EXPLORE</span>
+        <span class="arrow">→</span>
+      </a>
+    </header>
+
+    <!-- Hover Tooltip for Resting Shards -->
+    <div id="hover-label" class="hover-label" aria-hidden="true">
+      <span class="hover-label__num"></span>
+      <span class="hover-label__name"></span>
+      <span class="hover-label__tag"></span>
+    </div>
+
+    <!-- Active Cup Write-Up Panel (Flows out on Click 1 Mend, stays on Click 2 Release) -->
+    <aside id="story-panel" class="story-panel" aria-live="polite" aria-hidden="true">
+      <button id="story-close" class="story-close" type="button" aria-label="Return cup to field">
+        <span>×</span>
+      </button>
+
+      <div class="story-panel__header">
+        <div class="story-panel__eyebrow">
+          <span id="story-number" class="story-number"></span>
+          <span id="story-placeholder-badge" class="placeholder-pill" hidden>PLACEHOLDER</span>
+        </div>
+        <h1 id="story-title" class="story-title"></h1>
+        <p id="story-original" class="story-original" hidden></p>
+        <p id="story-meta" class="story-meta"></p>
+      </div>
+
+      <div class="story-divider" aria-hidden="true"></div>
+
+      <div id="story-body" class="story-body"></div>
+
+      <div id="story-markers" class="story-markers" hidden></div>
+
+      <div class="story-footer">
+        <span id="story-ritual-status" class="story-ritual-status">REPAIRED. REMEMBERED. REBORN.</span>
+        <span class="gold-dot"></span>
+      </div>
+    </aside>
+
+    <!-- Active Cup Ritual Hint (Bottom Center under Mended / Whole Cup) -->
+    <div id="ritual-hint" class="ritual-hint" aria-live="polite" hidden>
+      <span id="ritual-step" class="ritual-hint__step">02 MEND</span>
+      <span class="ritual-hint__sep">·</span>
+      <span id="ritual-prompt" class="ritual-hint__prompt">Click vessel to release gold seams</span>
+    </div>
+
+    <!-- Bottom Bar -->
+    <footer class="bottom-bar">
+      <div class="brand-tagline">
+        <span class="star-emblem" aria-hidden="true">✦</span>
+        <div class="tagline-text">
+          <span>HANDMADE OBJECTS.</span>
+          <span>STORIES OF BREAKING &amp; REPAIR.</span>
+        </div>
+      </div>
+
+      <div id="field-hint" class="field-hint">
+        <span>CLICK ANY SHATTERED VESSEL TO MEND</span>
+      </div>
+
+      <a href="#index-section" class="view-all-btn">
+        <span>VIEW ALL CUPS</span>
+        <span class="arrow">→</span>
+      </a>
+    </footer>
+  </section>
+
+  <!-- SCROLL SECTION: COLLECTION INDEX -->
+  <section id="index-section" class="index-section" aria-label="Collection Index">
+    <div class="index-inner">
+      <div class="index-header reveal">
+        <div class="index-header__left">
+          <p class="section-kicker">THE ARCHIVE</p>
+          <h2 class="section-title">Every Vessel in the Collection</h2>
+        </div>
+        <div class="index-header__right">
+          <p class="section-lead">
+            Select any piece below to summon it back into the kintsugi field, watch its shards mend in molten gold, and read its story.
+          </p>
+          <div class="index-stats">
+            <span id="stat-total">9 VESSELS</span>
+            <span class="gold-dot"></span>
+            <span id="stat-real">1 REAL · 8 PLACEHOLDERS</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="index-filter-row reveal" role="toolbar" aria-label="Filter archive">
+        <button class="index-filter-btn is-active" data-filter="All" type="button">All</button>
+        <button class="index-filter-btn" data-filter="Ceramics" type="button">Ceramics</button>
+        <button class="index-filter-btn" data-filter="Glass" type="button">Glass</button>
+        <button class="index-filter-btn" data-filter="Travel" type="button">Travel</button>
+      </div>
+
+      <div id="cup-grid" class="cup-grid"></div>
+    </div>
+  </section>
+
+  <!-- ABOUT / RITUAL SECTION -->
+  <section id="about-section" class="about-section" aria-label="About Kintsugi Collection">
+    <div class="about-inner reveal">
+      <div class="about-col">
+        <p class="section-kicker">THE RITUAL</p>
+        <h2 class="section-title">Three Clicks,<br />One Quiet Ceremony</h2>
+      </div>
+      <div class="about-steps">
+        <div class="about-step">
+          <span class="about-step__num">01</span>
+          <h3>Shattered</h3>
+          <p>Each vessel drifts in the dark as irregular porcelain and glass fragments, gently drawn toward the gold ring cursor.</p>
+        </div>
+        <div class="about-step">
+          <span class="about-step__num">02</span>
+          <h3>Mend</h3>
+          <p>Click once to pull the shards upright into their whole form, sealed with glowing molten gold seams as the cup's write-up flows out.</p>
+        </div>
+        <div class="about-step">
+          <span class="about-step__num">03</span>
+          <h3>Release</h3>
+          <p>Click again to lift the gold seams away as drifting magical dust, leaving the vessel clean and whole. A third click shatters it back into the field.</p>
+        </div>
+      </div>
+    </div>
+    <div class="site-footer">
+      <span>KINTSUGI CUP COLLECTION</span>
+      <span class="gold-dot"></span>
+      <span>EDIT <code>data/cups.json</code> TO ADD NEW VESSELS</span>
+    </div>
+  </section>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
