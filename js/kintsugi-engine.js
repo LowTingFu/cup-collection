@@ -46,9 +46,29 @@ export class KintsugiEngine {
     this.lastTs = 0;
     this.rafId = null;
 
+    this.glowSprite = this._createGlowSprite();
+    this.lastClickTs = 0;
     this._initAmbientMotes();
     this.resize();
     this._bindEvents();
+  }
+
+  _createGlowSprite() {
+    const size = 64;
+    const c = document.createElement("canvas");
+    c.width = size;
+    c.height = size;
+    const g = c.getContext("2d");
+    const half = size * 0.5;
+    const grad = g.createRadialGradient(half, half, 0, half, half, half);
+    grad.addColorStop(0.0, "rgba(255, 250, 224, 1.0)");
+    grad.addColorStop(0.18, "rgba(255, 226, 138, 0.95)");
+    grad.addColorStop(0.45, "rgba(230, 184, 76, 0.42)");
+    grad.addColorStop(0.75, "rgba(204, 142, 32, 0.12)");
+    grad.addColorStop(1.0, "rgba(204, 142, 32, 0.0)");
+    g.fillStyle = grad;
+    g.fillRect(0, 0, size, size);
+    return c;
   }
 
   _initAmbientMotes() {
@@ -579,10 +599,13 @@ export class KintsugiEngine {
     const cy = cup.y * this.height;
     const size = cup.size;
 
+    const maxDust = this.dpr > 1.5 ? 180 : 220;
+    const totalLen = cup.seams.reduce((acc, s) => acc + Math.hypot(s.bx - s.ax, s.by - s.ay), 0) || 1;
     for (const seam of cup.seams) {
       const len = Math.hypot(seam.bx - seam.ax, seam.by - seam.ay);
-      const count = Math.max(7, Math.round(len * 115));
+      const count = Math.max(3, Math.round((len / totalLen) * maxDust));
       for (let i = 0; i < count; i++) {
+        if (this.goldDust.length >= maxDust + 40) break;
         const t = Math.random();
         const px = cx + lerp(seam.ax, seam.bx, t) * size;
         const py = cy + lerp(seam.ay, seam.by, t) * size;
@@ -593,9 +616,9 @@ export class KintsugiEngine {
           y: py,
           vx: Math.cos(angle) * speed * 0.65 + (Math.random() - 0.5) * 28,
           vy: -24 - Math.random() * 68 + Math.sin(angle) * speed * 0.3,
-          size: 1.1 + Math.random() * 2.8,
+          size: 1.4 + Math.random() * 2.8,
           life: 0,
-          maxLife: 1.45 + Math.random() * 1.25,
+          maxLife: 1.35 + Math.random() * 1.15,
           twinklePhase: Math.random() * Math.PI * 2,
           swirlFreq: 1.6 + Math.random() * 2.4,
           swirlAmp: 16 + Math.random() * 34
@@ -628,17 +651,22 @@ export class KintsugiEngine {
   }
 
   _advanceCupRitual(cup) {
-    if (cup.state === "shattered" || cup.state === "shattering") {
+    const now = performance.now();
+    if (now - this.lastClickTs < 200) return;
+    this.lastClickTs = now;
+
+    if (cup.state === "shattered") {
       this._mendCup(cup);
-    } else if (cup.state === "mending" || cup.state === "mended") {
+    } else if (cup.state === "mended" || (cup.state === "mending" && cup.assemble >= 0.9)) {
       this._releaseGold(cup);
-    } else if (cup.state === "releasing" || cup.state === "whole") {
+    } else if (cup.state === "whole" || (cup.state === "releasing" && cup.stateTime >= 0.25)) {
       this._shatterCup(cup, true);
     }
   }
 
   _emitSparks(x, y, count = 16, power = 2.6) {
     for (let i = 0; i < count; i++) {
+      if (this.sparks.length >= 80) break;
       const a = Math.random() * Math.PI * 2;
       const sp = (28 + Math.random() * 95) * (power / 2.6);
       this.sparks.push({
@@ -947,7 +975,7 @@ export class KintsugiEngine {
       this._renderCup(ctx, this.activeCup, true);
     }
 
-    // 3. Render gold text-peel trails
+    // 3. Render gold text-peel trails (pre-baked glow sprite, zero shadowBlur)
     if (this.textTrails.length) {
       ctx.save();
       ctx.globalCompositeOperation = "lighter";
@@ -959,33 +987,29 @@ export class KintsugiEngine {
         const x = (1 - p) * (1 - p) * tr.sx + 2 * (1 - p) * p * mx + p * p * tr.ex;
         const y = (1 - p) * (1 - p) * tr.sy + 2 * (1 - p) * p * my + p * p * tr.ey;
         const alpha = Math.sin(p * Math.PI) * 0.85;
-        ctx.fillStyle = `rgba(255, 226, 138, ${alpha.toFixed(3)})`;
-        ctx.shadowColor = "rgba(230, 184, 76, 0.9)";
-        ctx.shadowBlur = 10;
-        ctx.beginPath();
-        ctx.arc(x, y, tr.size, 0, Math.PI * 2);
-        ctx.fill();
+        if (alpha <= 0.01) continue;
+        const r = tr.size * 3.8;
+        ctx.globalAlpha = alpha;
+        ctx.drawImage(this.glowSprite, x - r, y - r, r * 2, r * 2);
       }
       ctx.restore();
     }
 
-    // 4. Render sparks
+    // 4. Render sparks (pre-baked glow sprite, zero shadowBlur)
     if (this.sparks.length) {
       ctx.save();
       ctx.globalCompositeOperation = "lighter";
       for (const s of this.sparks) {
         const alpha = 1 - s.life / s.maxLife;
-        ctx.fillStyle = `rgba(255, 232, 152, ${alpha.toFixed(3)})`;
-        ctx.shadowColor = "#e6b84c";
-        ctx.shadowBlur = 10;
-        ctx.beginPath();
-        ctx.arc(s.x, s.y, s.r * (0.4 + 0.6 * alpha), 0, Math.PI * 2);
-        ctx.fill();
+        if (alpha <= 0.01) continue;
+        const r = s.r * (0.4 + 0.6 * alpha) * 4.0;
+        ctx.globalAlpha = alpha;
+        ctx.drawImage(this.glowSprite, s.x - r, s.y - r, r * 2, r * 2);
       }
       ctx.restore();
     }
 
-    // 5. Render magical swirling gold dust (Click 2 Release)
+    // 5. Render magical swirling gold dust (Click 2 Release — pre-baked glow sprite, zero shadowBlur!)
     if (this.goldDust.length) {
       ctx.save();
       ctx.globalCompositeOperation = "lighter";
@@ -997,12 +1021,9 @@ export class KintsugiEngine {
         const alpha = fadeIn * fadeOut * twinkle;
         if (alpha <= 0.01) continue;
 
-        ctx.fillStyle = `rgba(255, 226, 138, ${alpha.toFixed(3)})`;
-        ctx.shadowColor = "rgba(230, 184, 76, 0.95)";
-        ctx.shadowBlur = 12;
-        ctx.beginPath();
-        ctx.arc(d.x, d.y, d.size * (0.65 + 0.55 * fadeOut), 0, Math.PI * 2);
-        ctx.fill();
+        const r = d.size * (0.65 + 0.55 * fadeOut) * 4.2;
+        ctx.globalAlpha = alpha;
+        ctx.drawImage(this.glowSprite, d.x - r, d.y - r, r * 2, r * 2);
       }
       ctx.restore();
     }
@@ -1109,30 +1130,32 @@ export class KintsugiEngine {
     ctx.save();
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
-
-    // Pass 1: Warm amber kintsugi aura
     ctx.globalCompositeOperation = "lighter";
-    ctx.strokeStyle = `rgba(218, 152, 32, ${clamp(glow * 0.42 * pulse, 0, 1).toFixed(3)})`;
-    ctx.lineWidth = Math.max(3.2, size * 0.0115) * Math.min(1.3, glow);
-    ctx.shadowColor = "rgba(230, 168, 42, 0.95)";
-    ctx.shadowBlur = 14 * Math.min(1.4, glow);
+
     ctx.beginPath();
     for (const s of cup.seams) {
       ctx.moveTo(s.ax * size, s.ay * size);
       ctx.lineTo(s.bx * size, s.by * size);
     }
+
+    // Pass 1: Wide soft outer glow (replaces expensive shadowBlur)
+    ctx.strokeStyle = `rgba(218, 152, 32, ${clamp(glow * 0.16 * pulse, 0, 1).toFixed(3)})`;
+    ctx.lineWidth = Math.max(9.0, size * 0.032) * Math.min(1.25, glow);
     ctx.stroke();
 
-    // Pass 2: Delicate molten gold lacquer core
+    // Pass 2: Warm amber kintsugi halo
+    ctx.strokeStyle = `rgba(232, 168, 44, ${clamp(glow * 0.36 * pulse, 0, 1).toFixed(3)})`;
+    ctx.lineWidth = Math.max(4.5, size * 0.015) * Math.min(1.25, glow);
+    ctx.stroke();
+
+    // Pass 3: Delicate molten gold lacquer core
     ctx.strokeStyle = `rgba(255, 216, 108, ${clamp(glow * 0.92, 0, 1).toFixed(3)})`;
-    ctx.lineWidth = Math.max(1.5, size * 0.0046) * Math.min(1.2, glow);
-    ctx.shadowBlur = 6;
+    ctx.lineWidth = Math.max(1.6, size * 0.0052) * Math.min(1.2, glow);
     ctx.stroke();
 
-    // Pass 3: Fine white-gold specular filament
-    ctx.strokeStyle = `rgba(255, 248, 216, ${clamp(glow * 0.86 * pulse, 0, 1).toFixed(3)})`;
-    ctx.lineWidth = Math.max(0.7, size * 0.0019);
-    ctx.shadowBlur = 0;
+    // Pass 4: Fine white-gold specular filament
+    ctx.strokeStyle = `rgba(255, 248, 216, ${clamp(glow * 0.88 * pulse, 0, 1).toFixed(3)})`;
+    ctx.lineWidth = Math.max(0.75, size * 0.0021);
     ctx.stroke();
 
     ctx.restore();
